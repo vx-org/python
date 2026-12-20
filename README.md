@@ -1,5 +1,7 @@
 # Python for VX / Rez
 
+[vx-org](https://github.com/vx-org) · [vx Core](https://github.com/vx-org/vx) · [Rez Next](https://github.com/vx-org/rez-next) · [vx-rez-adapter](https://github.com/vx-org/vx-rez-adapter) · [vx-rez-packages](https://github.com/vx-org/vx-rez-packages) · [Releases](https://github.com/vx-org/python/releases)
+
 VX maintains CPython 3.7.9 runtime assets and real Rez package definitions in
 this repository. Each variant includes the interpreter, standard library,
 development headers, link libraries, original build metadata, build objects
