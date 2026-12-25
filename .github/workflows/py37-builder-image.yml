@@ -1,0 +1,89 @@
+name: Build Python 3.7 Builder Image
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docker/**"
+      - ".github/workflows/py37-builder-image.yml"
+  pull_request:
+    paths:
+      - "docker/**"
+      - ".github/workflows/py37-builder-image.yml"
+  workflow_dispatch:
+    inputs:
+      push_image:
+        description: "Push built image tags to ghcr.io/vx-org/python-3.7-builder"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  packages: write
+  attestations: write
+  id-token: write
+
+concurrency:
+  group: py37-builder-image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: vx-org/python-3.7-builder
+
+jobs:
+  build-and-verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Compute image tags
+        id: meta
+        shell: bash
+        run: |
+          short_sha="${GITHUB_SHA::12}"
+          echo "short_sha=${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "tag_ver=${REGISTRY}/${IMAGE_NAME}:3.7.9" >> "$GITHUB_OUTPUT"
+          echo "tag_sha=${REGISTRY}/${IMAGE_NAME}:3.7.9-${short_sha}" >> "$GITHUB_OUTPUT"
+          echo "tag_latest=${REGISTRY}/${IMAGE_NAME}:latest" >> "$GITHUB_OUTPUT"
+
+      - name: Build builder image for smoke verification
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.py37-builder
+          load: true
+          push: false
+          tags: py37-builder:smoke
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Run smoke verification inside built image
+        run: docker run --rm py37-builder:smoke /usr/local/bin/verify-py37-builder.sh
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.push_image)
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push versioned and latest tags to GHCR
+        if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.push_image)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.py37-builder
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.tag_ver }}
+            ${{ steps.meta.outputs.tag_sha }}
+            ${{ steps.meta.outputs.tag_latest }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
