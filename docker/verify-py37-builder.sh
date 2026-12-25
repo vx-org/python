@@ -18,10 +18,14 @@ python3.7 -m venv /tmp/py37-smoke-venv
 /tmp/py37-smoke-venv/bin/python -m pip --version
 rm -rf /tmp/py37-smoke-venv
 
-echo "=== Verifying build/test toolchain ==="
+echo "=== Verifying pinned Rust/maturin cp37 toolchain ==="
 python3.7 -m pytest --version
-rustc --version
+rustc_ver="$(rustc --version)"
+echo "$rustc_ver"
+[[ "$rustc_ver" == *"1.95"* ]]
 cargo --version
-maturin --version
+maturin_ver="$(maturin --version)"
+echo "$maturin_ver"
+[[ "$maturin_ver" == *"1.15"* ]]
 patchelf --version
 echo "ALL CHECKS PASSED"
