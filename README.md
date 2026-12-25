@@ -143,3 +143,11 @@ statements and the literal 6.0.19 license remain separate provenance evidence.
 Their legal interpretation is unresolved by this artifact audit; byte
 integrity, complete source retention and native execution are tracked
 independently.
+
+## Independent source-build path (recipe only)
+
+An isolated Windows x64 source-build recipe for CPython `3.7.17` lives under
+[`source-build/cpython-3.7.17/`](source-build/cpython-3.7.17/README.md). It is
+strictly separate from the immutable `3.7.9` historical mirror above, claims no
+upstream security maintenance, and publishes no binaries while the license
+audit (`#5`) remains open.
