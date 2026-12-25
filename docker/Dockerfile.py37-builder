@@ -3,7 +3,7 @@ FROM quay.io/pypa/manylinux_2_28_x86_64
 
 LABEL org.opencontainers.image.source="https://github.com/vx-org/python"
 LABEL org.opencontainers.image.description="Self-maintained manylinux_2_28 + CPython 3.7.9 + Rust 1.95.0 / maturin 1.15 (pyo3 0.28 cp37) builder image"
-LABEL org.opencontainers.image.licenses="Apache-2.0"
+LABEL org.opencontainers.image.licenses="MIT"
 
 ARG VX_PYTHON_RELEASE="python-3.7.9"
 ARG VX_PYTHON_ARCHIVE="cpython-3.7.9-x86_64-unknown-linux-gnu-pgo-20200823T0036.tar.zst"
@@ -14,7 +14,7 @@ ARG MATURIN_VERSION="1.15.0"
 ENV RUSTUP_HOME=/opt/rust/rustup \
     CARGO_HOME=/opt/rust/cargo \
     VX_PYTHON37_HOME=/opt/vx-python37 \
-    PATH="/opt/vx-python37/bin:/opt/rust/cargo/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin"
+    PATH="/opt/vx-python37/bin:/opt/rust/cargo/bin:${PATH}"
 
 # Ensure zstd is available for extracting the pinned vx-org/python archive.
 RUN if ! command -v zstd >/dev/null 2>&1; then \

@@ -28,4 +28,17 @@ maturin_ver="$(maturin --version)"
 echo "$maturin_ver"
 [[ "$maturin_ver" == *"1.15"* ]]
 patchelf --version
+
+echo "=== Verifying native compiler, linker, and auditwheel ==="
+cc --version
+gcc --version
+auditwheel --version
+tmp_dir="$(mktemp -d)"
+trap 'rm -rf -- "$tmp_dir"' EXIT
+printf 'fn main() {}\n' > "${tmp_dir}/smoke.rs"
+rustc "${tmp_dir}/smoke.rs" -o "${tmp_dir}/smoke"
+"${tmp_dir}/smoke"
+rm -rf -- "$tmp_dir"
+trap - EXIT
+
 echo "ALL CHECKS PASSED"
