@@ -10,16 +10,35 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tarfile
 import urllib.request
 from pathlib import Path, PurePosixPath
-from typing import Dict, Optional, Tuple
+from typing import Dict, Optional, Sequence, Tuple
 
 from validate_manifest import ManifestError, read_json, sha256_file, validate_manifest
 
 SKIP_DIRS = {"__pycache__", ".git"}
+REQUIRED_INSTALL_FILES = (
+    "python.exe",
+    "pythonw.exe",
+    "python3.dll",
+    "python37.dll",
+    "vcruntime140.dll",
+)
+OPTIONAL_INSTALL_FILES = (
+    "vcruntime140_1.dll",
+    "vcruntime140_threads.dll",
+)
+REQUIRED_DLLS_FILES = ("_sqlite3.pyd", "sqlite3.dll", "_bz2.pyd", "_lzma.pyd")
+REQUIRED_OPENSSL_DLLS = ("_ssl.pyd", "_hashlib.pyd")
+REQUIRED_LIBS_FILES = ("python37.lib",)
+REQUIRED_VENV_LAUNCHERS = (
+    ("venvlauncher.exe", "python.exe"),
+    ("venvwlauncher.exe", "pythonw.exe"),
+)
 
 
 def safe_extract_tar(archive_path: Path, destination: Path) -> Path:
@@ -162,36 +181,68 @@ def windows_short_path(path: Path) -> str:
     return str(path)
 
 
-def run_with_vcvars(vcvars: Path, command: list, *, cwd: Path) -> None:
-    """Run a command inside the x64 Visual Studio developer environment."""
-    import tempfile
+def _quote_cmd_value(value: str) -> str:
+    # CommandLineToArgvW treats \" as an escaped quote; double trailing backslashes
+    # immediately preceding the closing quote.
+    escaped = re.sub(r"(\\+)$", r"\1\1", value)
+    return '"{0}"'.format(escaped)
 
+
+def format_cmd_args(command: Sequence[object]) -> str:
+    """Quote command tokens safely for cmd.exe / Windows CommandLineToArgvW."""
     parts = []
     for token in command:
         text = str(token)
-        if " " in text:
+        if " " in text or '"' in text:
             if text.startswith("/p:") and "=" in text:
                 key, val = text.split("=", 1)
-                parts.append('{0}="{1}"'.format(key, val.strip('"')))
+                parts.append("{0}={1}".format(key, _quote_cmd_value(val.strip('"'))))
             else:
-                parts.append('"{0}"'.format(text))
+                parts.append(_quote_cmd_value(text))
         else:
             parts.append(text)
+    return " ".join(parts)
+
+
+def build_repro_env(reproducibility_flags: Sequence[str]) -> Dict[str, str]:
+    """Build MSVC compiler/linker env vars for declared reproducibility flags."""
+    flags = [str(flag) for flag in reproducibility_flags if str(flag).strip()]
+    if not flags:
+        return {}
+    joined = " ".join(flags)
+    return {"CL": joined, "_LINK_": joined}
+
+
+def run_with_vcvars(
+    vcvars: Path,
+    command: Sequence[object],
+    *,
+    cwd: Path,
+    extra_path_entries: Optional[Sequence[Path]] = None,
+    extra_env: Optional[Dict[str, str]] = None,
+) -> None:
+    """Run a command inside the x64 Visual Studio developer environment."""
+    import tempfile
+
     sys_root = os.environ.get("SystemRoot", r"C:\Windows")
-    clean_env = dict(os.environ)
-    clean_env["PATH"] = os.pathsep.join([
+    path_entries = [str(entry) for entry in (extra_path_entries or ())]
+    path_entries.extend([
         os.path.join(sys_root, "System32"),
         sys_root,
         os.path.join(sys_root, "System32", "Wbem"),
         os.path.join(sys_root, "System32", "WindowsPowerShell", "v1.0"),
     ])
+    clean_env = dict(os.environ)
+    clean_env["PATH"] = os.pathsep.join(path_entries)
+    if extra_env:
+        clean_env.update(extra_env)
     with tempfile.TemporaryDirectory(prefix="vx-py3717-cmd-") as tmp:
         batch = Path(tmp) / "run.cmd"
         batch.write_text(
             '@echo off\r\n'
             'call "{0}" >nul\r\n'
             'if errorlevel 1 exit /b %errorlevel%\r\n'
-            '{1}\r\n'.format(vcvars, " ".join(parts)),
+            '{1}\r\n'.format(vcvars, format_cmd_args(command)),
             encoding="utf-8",
         )
         subprocess.run(["cmd", "/d", "/c", str(batch)], check=True, cwd=str(cwd), env=clean_env)
@@ -293,10 +344,17 @@ def build_plan(manifest: Dict[str, object], work_dir: Path, *, with_openssl: boo
             "IncludeTests": "false",
             "UseTestMarker": "false",
         },
+        "reproducibility_flags": list(toolchain.get("reproducibility_flags", [])),
         "work_dir_name": work_dir.name,
         "will_modify_historical_3_7_9": False,
         "will_publish_binaries": False,
     }
+
+
+def _require_file(path: Path, label: str) -> Path:
+    if not path.is_file() or path.is_symlink():
+        raise ManifestError("missing required build artifact ({0}): {1}".format(label, path.name))
+    return path
 
 
 def stage_payload(
@@ -324,51 +382,60 @@ def stage_payload(
         directory.mkdir(parents=True, exist_ok=True)
 
     build_out = source_dir / "PCbuild" / "amd64"
-    for name in (
-        "python.exe",
-        "pythonw.exe",
-        "python3.dll",
-        "python37.dll",
-        "vcruntime140.dll",
-        "vcruntime140_1.dll",
-        "vcruntime140_threads.dll",
-    ):
+    for name in REQUIRED_INSTALL_FILES:
+        src = _require_file(build_out / name, "install")
+        shutil.copy2(str(src), str(install_dir / name))
+    for name in OPTIONAL_INSTALL_FILES:
         candidate = build_out / name
-        if candidate.is_file():
+        if candidate.is_file() and not candidate.is_symlink():
             shutil.copy2(str(candidate), str(install_dir / name))
     for pattern in ("*.pyd", "libcrypto-*.dll", "libssl-*.dll", "sqlite3.dll"):
         for item in sorted(build_out.glob(pattern)):
             shutil.copy2(str(item), str(dlls_dir / item.name))
+    for name in REQUIRED_DLLS_FILES:
+        _require_file(dlls_dir / name, "dlls")
+    if with_openssl:
+        for name in REQUIRED_OPENSSL_DLLS:
+            _require_file(dlls_dir / name, "openssl-dlls")
+        if not list(dlls_dir.glob("libcrypto-*.dll")):
+            raise ManifestError("missing required build artifact (openssl-dlls): libcrypto-*.dll")
+        if not list(dlls_dir.glob("libssl-*.dll")):
+            raise ManifestError("missing required build artifact (openssl-dlls): libssl-*.dll")
     for item in sorted(build_out.glob("*.lib")):
         shutil.copy2(str(item), str(libs_dir / item.name))
+    for name in REQUIRED_LIBS_FILES:
+        _require_file(libs_dir / name, "libs")
 
     copy_tree_no_links(source_dir / "Lib", lib_dir, exclude_dirs=SKIP_DIRS | {"test"})
     venv_nt_dir = lib_dir / "venv" / "scripts" / "nt"
     venv_nt_dir.mkdir(parents=True, exist_ok=True)
-    for src_name, dst_name in (
-        ("venvlauncher.exe", "python.exe"),
-        ("venvwlauncher.exe", "pythonw.exe"),
-    ):
-        launcher = build_out / src_name
-        if launcher.is_file():
-            shutil.copy2(str(launcher), str(venv_nt_dir / dst_name))
+    for src_name, dst_name in REQUIRED_VENV_LAUNCHERS:
+        launcher = _require_file(build_out / src_name, "venv-launcher")
+        shutil.copy2(str(launcher), str(venv_nt_dir / dst_name))
     copy_tree_no_links(source_dir / "Include", include_dir, exclude_dirs=SKIP_DIRS)
-    pyconfig = source_dir / "PC" / "pyconfig.h"
-    if pyconfig.is_file():
-        shutil.copy2(str(pyconfig), str(include_dir / "pyconfig.h"))
+    _require_file(include_dir / "Python.h", "include")
+    pyconfig = _require_file(source_dir / "PC" / "pyconfig.h", "include")
+    shutil.copy2(str(pyconfig), str(include_dir / "pyconfig.h"))
 
     # Retain component licenses from the pinned source archives (no local paths).
-    cpython_license = source_dir / "LICENSE"
-    if cpython_license.is_file():
-        shutil.copy2(str(cpython_license), str(notices_dir / "LICENSE.cpython.txt"))
+    cpython_license = _require_file(source_dir / "LICENSE", "license:cpython")
+    shutil.copy2(str(cpython_license), str(notices_dir / "LICENSE.cpython.txt"))
     for dep in manifest["dependencies"]:
         if not with_openssl and dep["name"] == "openssl":
             continue
         dep_root = externals_dir / str(dep["externals_dir_name"])
-        for rel_license in dep.get("license_files", []):
-            src = dep_root / rel_license
-            if src.is_file():
-                shutil.copy2(str(src), str(notices_dir / "LICENSE.{0}.txt".format(dep["name"])))
+        license_files = list(dep.get("license_files", []))
+        for idx, rel_license in enumerate(license_files):
+            src = _require_file(dep_root / rel_license, "license:{0}".format(dep["name"]))
+            if len(license_files) == 1:
+                dst_name = "LICENSE.{0}.txt".format(dep["name"])
+            else:
+                dst_name = "LICENSE.{0}.{1}-{2}".format(
+                    dep["name"],
+                    idx + 1,
+                    PurePosixPath(rel_license).name,
+                )
+            shutil.copy2(str(src), str(notices_dir / dst_name))
 
     # Copy pinned package.py unchanged.
     shutil.copy2(str(package_py_path), str(stage_root / "package.py"))
@@ -392,6 +459,7 @@ def stage_payload(
             "openssl_enabled": with_openssl,
             "openssl_configure_mode": manifest["toolchain"]["openssl_configure_mode"] if with_openssl else "disabled",
             "tkinter_enabled": False,
+            "reproducibility_flags": list(manifest["toolchain"].get("reproducibility_flags", [])),
         },
         "dependencies": [
             {
@@ -471,13 +539,18 @@ def run_build(
         "/p:Platform={0}".format(toolchain["msbuild_platform"]),
         "/p:PlatformToolset={0}".format(toolchain["platform_toolset"]),
         "/p:WindowsTargetPlatformVersion={0}".format(sdk_version),
+        # Keep the trailing backslash because CPython 3.7.17 PCbuild/python.props
+        # concatenates $(ExternalsDir) directly without HasTrailingSlash;
+        # _quote_cmd_value doubles it when quoting paths containing spaces.
         "/p:ExternalsDir={0}\\".format(externals_dir),
     ]
+    repro_env = build_repro_env(toolchain.get("reproducibility_flags", []))
     pcbuild = cpython_src / "PCbuild"
 
     if with_openssl and perl is not None:
         # Use 8.3 short path (or quoted fallback) for OpenSSL's unquoted $(Perl).
-        # Clean the environment PATH before vcvars so cmd.exe never overflows 8191 chars.
+        # Clean the environment PATH before vcvars so cmd.exe never overflows 8191 chars,
+        # while keeping native Perl's directory visible for its helper DLLs/tools.
         perl_prop = windows_short_path(perl)
         openssl_cmd = [
             str(msbuild),
@@ -485,7 +558,13 @@ def run_build(
             "/t:Build",
             "/p:Perl={0}".format(perl_prop),
         ] + common_props
-        run_with_vcvars(vcvars, openssl_cmd, cwd=pcbuild)
+        run_with_vcvars(
+            vcvars,
+            openssl_cmd,
+            cwd=pcbuild,
+            extra_path_entries=[perl.parent],
+            extra_env=repro_env,
+        )
 
     build_cmd = [
         str(msbuild),
@@ -498,7 +577,7 @@ def run_build(
         "/p:IncludeTests=false",
         "/p:UseTestMarker=false",
     ] + common_props
-    run_with_vcvars(vcvars, build_cmd, cwd=pcbuild)
+    run_with_vcvars(vcvars, build_cmd, cwd=pcbuild, extra_env=repro_env)
 
     stage_info = stage_payload(
         manifest,

@@ -272,7 +272,10 @@ def run_native_extension_check(python_exe: Path, env: Dict[str, str]) -> Dict[st
     libs_dir = install_root / "libs"
     vcvars = find_vcvars64()
     if not vcvars.is_file():
-        return {"status": "skipped", "reason": "vcvars64.bat not found"}
+        raise FileNotFoundError(
+            "vcvars64.bat not found; install Visual Studio 2022 C++ build tools "
+            "or pass --skip-native-ext to explicitly skip native extension verification"
+        )
 
     import shutil
 
@@ -335,7 +338,14 @@ def verify_interpreter(python_exe: Path, *, expect_ssl: bool, check_native_ext: 
         universal_newlines=True,
     )
     smoke = json.loads(raw)
-    toml_result = run_toml_fixture_check()
+    toml_raw = subprocess.check_output(
+        [str(python_exe), "-I", str(Path(__file__).resolve()), "--toml-fixture-only"],
+        env=clean_env,
+        universal_newlines=True,
+    )
+    toml_result = json.loads(toml_raw)["toml_fixture"]
+    if toml_result.get("status") != "ok":
+        raise RuntimeError("TOML fixture check failed: {0}".format(toml_result))
     ext_result = run_native_extension_check(python_exe, clean_env) if check_native_ext else {"status": "skipped"}
     return {
         "status": "VX_PYTHON_3717_SOURCE_SMOKE_OK",

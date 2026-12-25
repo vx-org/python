@@ -159,8 +159,9 @@ def validate_manifest(
     manifest = read_json(manifest_path)
     scan_public_json(manifest, manifest_path.name)
 
-    if manifest.get("schema_version") != 1:
-        raise ManifestError("schema_version must be 1")
+    schema_version = manifest.get("schema_version")
+    if type(schema_version) is not int or schema_version != 1:
+        raise ManifestError("schema_version must be integer 1")
     build_revision = manifest.get("build_revision")
     if type(build_revision) is not int or build_revision < 1:
         raise ManifestError("build_revision must be a positive integer")
@@ -211,6 +212,7 @@ def validate_manifest(
         raise ManifestError("dependencies must be a non-empty list")
     seen_names = set()
     seen_archives = set()
+    seen_externals = set()
     for dep in deps:
         if not isinstance(dep, dict):
             raise ManifestError("dependency entry must be an object")
@@ -234,7 +236,22 @@ def validate_manifest(
         validate_pin(dep.get("sha256"), dep.get("size"), "dependency {0}".format(name))
         if not dep.get("license") or not dep.get("digest_origin"):
             raise ManifestError("dependency {0} requires license and digest_origin".format(name))
-        safe_flat_name(dep.get("externals_dir_name"), "dependency {0} externals_dir_name".format(name))
+        externals_dir_name = safe_flat_name(
+            dep.get("externals_dir_name"),
+            "dependency {0} externals_dir_name".format(name),
+        )
+        if externals_dir_name.casefold() in seen_externals:
+            raise ManifestError("duplicate dependency externals_dir_name: {0}".format(externals_dir_name))
+        seen_externals.add(externals_dir_name.casefold())
+        license_files = dep.get("license_files", [])
+        if not isinstance(license_files, list):
+            raise ManifestError("dependency {0} license_files must be a list".format(name))
+        seen_licenses = set()
+        for idx, rel_license in enumerate(license_files):
+            rel = safe_relative_posix(rel_license, "dependency {0} license_files[{1}]".format(name, idx))
+            if rel.casefold() in seen_licenses:
+                raise ManifestError("duplicate license file in dependency {0}: {1}".format(name, rel))
+            seen_licenses.add(rel.casefold())
 
     rez = manifest.get("rez_contract")
     if not isinstance(rez, dict):
