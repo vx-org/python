@@ -28,7 +28,8 @@ RUN set -eux; \
     echo "${VX_PYTHON_SHA256}  /tmp/py37.tar.zst" | sha256sum -c -; \
     mkdir -p /opt/vx-python37-raw; \
     zstd -dc /tmp/py37.tar.zst | tar -xf - -C /opt/vx-python37-raw; \
-    py_bin="$(find /opt/vx-python37-raw -maxdepth 4 -type f -name python3.7 | head -n1)"; \
+    py_bin="$(find /opt/vx-python37-raw -path "*/install/bin/python3.7" \( -type f -o -type l \) | head -n1)"; \
+    if [ -z "${py_bin}" ]; then py_bin="$(find /opt/vx-python37-raw -maxdepth 5 -path "*/bin/python3.7" \( -type f -o -type l \) | head -n1)"; fi; \
     test -n "${py_bin}"; \
     py_root="$(dirname "$(dirname "${py_bin}")")"; \
     mv "${py_root}" "${VX_PYTHON37_HOME}"; \
