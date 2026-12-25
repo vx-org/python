@@ -1,0 +1,242 @@
+{
+  "schema_version": 1,
+  "artifact_id": "cpython-3.7.17-win-x64-r1",
+  "build_revision": 1,
+  "distribution_status": "recipe-only-not-distributed",
+  "distribution_gate": "Do not publish or redistribute binaries until the license audit (issue #5) is resolved or a reviewed lawful dependency closure is approved for this Windows x64 build.",
+  "historical_mirror_policy": "Separate from the immutable CPython 3.7.9 historical mirror; never replaces 3.7.9 release assets, package.py, recipe.json, or metadata.",
+  "upstream_security_maintenance": "none-eol",
+  "eol_notes": {
+    "cpython_3_7": "End-of-life upstream since 2023-06-27; compatibility use only, no upstream security maintenance.",
+    "openssl_1_1_1": "End-of-life upstream since 2023-09-11; pinned strictly to match CPython 3.7.17 Windows PCbuild defaults."
+  },
+  "runtime": {
+    "name": "cpython",
+    "version": "3.7.17",
+    "repository": "https://github.com/python/cpython",
+    "git_tag": "v3.7.17",
+    "git_commit": "ecd9946c9d1df7cd1aa15d08d72bbcc0899d272d",
+    "archive_name": "Python-3.7.17.tar.xz",
+    "source_url": "https://www.python.org/ftp/python/3.7.17/Python-3.7.17.tar.xz",
+    "sha256": "7911051ed0422fd54b8f59ffc030f7cf2ae30e0f61bda191800bb040dce4f9d2",
+    "size": 18066196,
+    "digest_origin": "computed after official HTTPS intake; not a publisher signature",
+    "signature_companions": {
+      "asc_url": "https://www.python.org/ftp/python/3.7.17/Python-3.7.17.tar.xz.asc",
+      "sigstore_url": "https://www.python.org/ftp/python/3.7.17/Python-3.7.17.tar.xz.sigstore"
+    },
+    "license": "PSF-2.0"
+  },
+  "toolchain": {
+    "platform": "windows",
+    "arch": "x86_64",
+    "triple": "x86_64-pc-windows-msvc",
+    "runner_family": "windows-2022",
+    "visual_studio_major": 17,
+    "platform_toolset": "v143",
+    "minimum_msvc_version": "14.36",
+    "minimum_windows_sdk_version": "10.0.19041.0",
+    "configuration": "Release",
+    "msbuild_platform": "x64",
+    "openssl_configure_mode": "no-asm",
+    "build_time_tools": [
+      {
+        "name": "perl",
+        "purpose": "Native Windows Perl (e.g. Strawberry Perl) for OpenSSL 1.1.1u Configure; MSYS2 Git Perl is incompatible with nmake Makefiles (not redistributed)"
+      }
+    ],
+    "reproducibility_flags": [
+      "/Brepro"
+    ]
+  },
+  "patches": [],
+  "dependencies": [
+    {
+      "name": "bzip2",
+      "version": "1.0.8",
+      "externals_dir_name": "bzip2-1.0.8",
+      "repository": "https://github.com/python/cpython-source-deps",
+      "git_tag": "bzip2-1.0.8",
+      "git_commit": "05301997b2f9590f49c672cf3dfd3d3dfa7ad521",
+      "archive_name": "bzip2-1.0.8.tar.gz",
+      "source_url": "https://codeload.github.com/python/cpython-source-deps/tar.gz/05301997b2f9590f49c672cf3dfd3d3dfa7ad521",
+      "sha256": "ab14accac86cdd92021d50465deeb221b476d6675bd1383d3c7fb83751c2e0a3",
+      "size": 819016,
+      "digest_origin": "computed after official HTTPS intake; not a publisher signature",
+      "license": "bzip2-1.0.6",
+      "license_files": [
+        "LICENSE"
+      ],
+      "required": true,
+      "redistributed": true
+    },
+    {
+      "name": "sqlite",
+      "version": "3.31.1.0",
+      "externals_dir_name": "sqlite-3.31.1.0",
+      "repository": "https://github.com/python/cpython-source-deps",
+      "git_tag": "sqlite-3.31.1.0",
+      "git_commit": "dbfc2faaa7ac733235aae6edce87c064f6380d0c",
+      "archive_name": "sqlite-3.31.1.0.tar.gz",
+      "source_url": "https://codeload.github.com/python/cpython-source-deps/tar.gz/dbfc2faaa7ac733235aae6edce87c064f6380d0c",
+      "sha256": "15880a1ba992cb2aeef412d47392a694cc5a8c298d87be3831e0bda3129e868e",
+      "size": 2389124,
+      "digest_origin": "computed after official HTTPS intake; not a publisher signature",
+      "license": "blessing",
+      "license_files": [],
+      "required": true,
+      "redistributed": true
+    },
+    {
+      "name": "xz",
+      "version": "5.2.2",
+      "externals_dir_name": "xz-5.2.2",
+      "repository": "https://github.com/python/cpython-source-deps",
+      "git_tag": "xz-5.2.2",
+      "git_commit": "60cae1c5a1e18227b3d6cdc4da4b3903d692f8cc",
+      "archive_name": "xz-5.2.2.tar.gz",
+      "source_url": "https://codeload.github.com/python/cpython-source-deps/tar.gz/60cae1c5a1e18227b3d6cdc4da4b3903d692f8cc",
+      "sha256": "b31eed4cdb27a1736589c38d1c7341687b441ac5121d821481bd0141335f8a10",
+      "size": 1466453,
+      "digest_origin": "computed after official HTTPS intake; not a publisher signature",
+      "license": "0BSD AND GPL-2.0-or-later AND LGPL-2.1-or-later",
+      "license_files": [
+        "COPYING"
+      ],
+      "required": true,
+      "redistributed": true
+    },
+    {
+      "name": "zlib",
+      "version": "1.2.12",
+      "externals_dir_name": "zlib-1.2.12",
+      "repository": "https://github.com/python/cpython-source-deps",
+      "git_tag": "zlib-1.2.12",
+      "git_commit": "9c4e58f43af83df1675c98ae7320cd1bae9caf0e",
+      "archive_name": "zlib-1.2.12.tar.gz",
+      "source_url": "https://codeload.github.com/python/cpython-source-deps/tar.gz/9c4e58f43af83df1675c98ae7320cd1bae9caf0e",
+      "sha256": "4a27c96af9bb1d5089bf98e56e05b2f553ecac1a4377ef4280c6eb418f0008cc",
+      "size": 1547579,
+      "digest_origin": "computed after official HTTPS intake; not a publisher signature",
+      "license": "Zlib",
+      "license_files": [
+        "README"
+      ],
+      "required": true,
+      "redistributed": true
+    },
+    {
+      "name": "openssl",
+      "version": "1.1.1u",
+      "externals_dir_name": "openssl-1.1.1u",
+      "repository": "https://github.com/python/cpython-source-deps",
+      "git_tag": "openssl-1.1.1u",
+      "git_commit": "15a719098e776cfd9145a734eca3ffa041be412c",
+      "archive_name": "openssl-1.1.1u.tar.gz",
+      "source_url": "https://codeload.github.com/python/cpython-source-deps/tar.gz/15a719098e776cfd9145a734eca3ffa041be412c",
+      "sha256": "74932839929500733e363feec96ec482e50697f6b522a052486760aee43aec9f",
+      "size": 10076511,
+      "digest_origin": "computed after official HTTPS intake; not a publisher signature",
+      "license": "OpenSSL",
+      "license_files": [
+        "LICENSE"
+      ],
+      "required": false,
+      "redistributed": true
+    }
+  ],
+  "excluded_components": [
+    {
+      "name": "bdb",
+      "reason": "Berkeley DB is not built on Windows x64 CPython and remains under license audit in issue #5."
+    },
+    {
+      "name": "readline",
+      "reason": "GPL readline is Unix-only and is not part of Windows x64 CPython."
+    },
+    {
+      "name": "gettext",
+      "reason": "libintl/gettext is not part of the Windows x64 CPython dependency closure."
+    },
+    {
+      "name": "tcltk",
+      "reason": "Excluded in the initial minimal compatibility build via /p:IncludeTkinter=false."
+    },
+    {
+      "name": "openssl-bin",
+      "reason": "Prebuilt OpenSSL binaries are excluded so TLS is compiled from the pinned openssl-1.1.1u source archive."
+    },
+    {
+      "name": "nasm",
+      "reason": "Avoided in the default no-asm OpenSSL build to minimize external binary build inputs."
+    }
+  ],
+  "bundled_pip_policy": "ensurepip-available-venv-without-pip-default",
+  "rez_contract": {
+    "package_name": "python",
+    "package_version": "3.7.17",
+    "build_revision": 1,
+    "package_definition": "source-build/cpython-3.7.17/package.py",
+    "compatibility": {
+      "rez_next": ">=0.3.10",
+      "vx_rez_adapter": ">=0.1.1"
+    },
+    "variants": [
+      [
+        "platform-windows",
+        "arch-x86_64"
+      ]
+    ],
+    "path_entries": [
+      "payload/install"
+    ],
+    "env_policy": "PATH-only; never sets PYTHONHOME or PYTHONPATH",
+    "payload_layout": {
+      "interpreter": "payload/install/python.exe",
+      "stdlib": "payload/install/Lib",
+      "headers": "payload/install/include",
+      "link_library": "payload/install/libs/python37.lib",
+      "extension_modules": "payload/install/DLLs",
+      "notices": "payload/licenses",
+      "build_provenance": "payload/BUILD-PROVENANCE.json"
+    }
+  },
+  "supported_targets": [
+    {
+      "triple": "x86_64-pc-windows-msvc",
+      "status": "recipe-only-unverified-distribution"
+    }
+  ],
+  "unsupported_targets": [
+    {
+      "triple": "x86_64-unknown-linux-gnu",
+      "status": "unsupported",
+      "reason": "Deferred until the Windows x64 source build and license audit complete."
+    },
+    {
+      "triple": "x86_64-apple-darwin",
+      "status": "unsupported",
+      "reason": "Deferred until the Windows x64 source build and license audit complete."
+    },
+    {
+      "triple": "aarch64-pc-windows-msvc",
+      "status": "unsupported",
+      "reason": "Not yet evaluated or built from pinned source."
+    },
+    {
+      "triple": "aarch64-unknown-linux-gnu",
+      "status": "unsupported",
+      "reason": "Not yet evaluated or built from pinned source."
+    },
+    {
+      "triple": "aarch64-apple-darwin",
+      "status": "unsupported",
+      "reason": "Not yet evaluated or built from pinned source."
+    }
+  ],
+  "reproducibility_notes": [
+    "PE/COFF headers, import libraries, and PDB files may still differ across builds unless identical toolchain patch levels, absolute build paths, and /Brepro flags are used.",
+    "Build metadata records logical build inputs and SHA-256 checksums without embedding local usernames, hostnames, or absolute developer paths.",
+    "Source archive digests were computed over official HTTPS; companion .asc and .sigstore URLs are recorded for independent verification."
+  ]
+}
