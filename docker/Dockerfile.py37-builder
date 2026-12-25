@@ -1,0 +1,64 @@
+# syntax=docker/dockerfile:1
+FROM quay.io/pypa/manylinux_2_28_x86_64
+
+LABEL org.opencontainers.image.source="https://github.com/vx-org/python"
+LABEL org.opencontainers.image.description="Self-maintained manylinux_2_28 + CPython 3.7.9 + Rust/maturin builder image"
+LABEL org.opencontainers.image.licenses="Apache-2.0"
+
+ARG VX_PYTHON_RELEASE="python-3.7.9"
+ARG VX_PYTHON_ARCHIVE="cpython-3.7.9-x86_64-unknown-linux-gnu-pgo-20200823T0036.tar.zst"
+ARG VX_PYTHON_SHA256="c6d6256d13e929e77e7ee6e53470fe63ad19d173fee6d56bb1b2dbda67081543"
+
+ENV RUSTUP_HOME=/opt/rust/rustup \
+    CARGO_HOME=/opt/rust/cargo \
+    VX_PYTHON37_HOME=/opt/vx-python37 \
+    PATH="/opt/vx-python37/bin:/opt/rust/cargo/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+# Ensure zstd is available for extracting the pinned vx-org/python archive.
+RUN if ! command -v zstd >/dev/null 2>&1; then \
+      dnf install -y zstd && dnf clean all; \
+    fi
+
+# Install pinned CPython 3.7.9 runtime from vx-org/python's verified release.
+RUN set -eux; \
+    curl -fsSL "https://github.com/vx-org/python/releases/download/${VX_PYTHON_RELEASE}/${VX_PYTHON_ARCHIVE}" -o /tmp/py37.tar.zst; \
+    echo "${VX_PYTHON_SHA256}  /tmp/py37.tar.zst" | sha256sum -c -; \
+    mkdir -p /opt/vx-python37-raw; \
+    tar --zstd -xf /tmp/py37.tar.zst -C /opt/vx-python37-raw; \
+    py_bin="$(find /opt/vx-python37-raw -maxdepth 4 -type f -name python3.7 | head -n1)"; \
+    test -n "${py_bin}"; \
+    py_root="$(dirname "$(dirname "${py_bin}")")"; \
+    mv "${py_root}" "${VX_PYTHON37_HOME}"; \
+    rm -rf /tmp/py37.tar.zst /opt/vx-python37-raw; \
+    "${VX_PYTHON37_HOME}/bin/python3.7" --version
+
+# Install minimal stable Rust toolchain.
+RUN set -eux; \
+    mkdir -p "${RUSTUP_HOME}" "${CARGO_HOME}"; \
+    curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path; \
+    rustc --version; \
+    cargo --version
+
+# Install pinned Python 3.7 build/test dependencies.
+RUN set -eux; \
+    "${VX_PYTHON37_HOME}/bin/python3.7" -m pip install --no-cache-dir \
+      "pip<24.1" wheel build \
+      "jsonschema==4.17.3" \
+      "pytest==7.4.4" \
+      "pytest-xdist==3.5.0" \
+      "pyyaml==6.0.1" \
+      "typing-extensions==4.7.1"
+
+# Install maturin via the newest bundled manylinux CPython (fast wheel install, no 8m compile).
+RUN set -eux; \
+    host_pip="$(ls -1 /opt/python/cp312-cp312/bin/pip /opt/python/cp313-cp313/bin/pip /opt/python/cp311-cp311/bin/pip 2>/dev/null | head -n1)"; \
+    test -n "${host_pip}"; \
+    host_bin="$(dirname "${host_pip}")"; \
+    "${host_pip}" install --no-cache-dir maturin; \
+    ln -sf "${host_bin}/maturin" /usr/local/bin/maturin; \
+    maturin --version
+
+COPY docker/verify-py37-builder.sh /usr/local/bin/verify-py37-builder.sh
+RUN chmod +x /usr/local/bin/verify-py37-builder.sh && /usr/local/bin/verify-py37-builder.sh
+
+CMD ["/usr/local/bin/verify-py37-builder.sh"]
