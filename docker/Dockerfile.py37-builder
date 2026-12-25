@@ -2,12 +2,14 @@
 FROM quay.io/pypa/manylinux_2_28_x86_64
 
 LABEL org.opencontainers.image.source="https://github.com/vx-org/python"
-LABEL org.opencontainers.image.description="Self-maintained manylinux_2_28 + CPython 3.7.9 + Rust/maturin builder image"
+LABEL org.opencontainers.image.description="Self-maintained manylinux_2_28 + CPython 3.7.9 + Rust 1.95.0 / maturin 1.15 (pyo3 0.28 cp37) builder image"
 LABEL org.opencontainers.image.licenses="Apache-2.0"
 
 ARG VX_PYTHON_RELEASE="python-3.7.9"
 ARG VX_PYTHON_ARCHIVE="cpython-3.7.9-x86_64-unknown-linux-gnu-pgo-20200823T0036.tar.zst"
 ARG VX_PYTHON_SHA256="c6d6256d13e929e77e7ee6e53470fe63ad19d173fee6d56bb1b2dbda67081543"
+ARG RUST_VERSION="1.95.0"
+ARG MATURIN_VERSION="1.15.0"
 
 ENV RUSTUP_HOME=/opt/rust/rustup \
     CARGO_HOME=/opt/rust/cargo \
@@ -20,11 +22,12 @@ RUN if ! command -v zstd >/dev/null 2>&1; then \
     fi
 
 # Install pinned CPython 3.7.9 runtime from vx-org/python's verified release.
+# Use zstd -dc | tar (manylinux_2_28 ships GNU tar 1.30 without --zstd).
 RUN set -eux; \
     curl -fsSL "https://github.com/vx-org/python/releases/download/${VX_PYTHON_RELEASE}/${VX_PYTHON_ARCHIVE}" -o /tmp/py37.tar.zst; \
     echo "${VX_PYTHON_SHA256}  /tmp/py37.tar.zst" | sha256sum -c -; \
     mkdir -p /opt/vx-python37-raw; \
-    tar --zstd -xf /tmp/py37.tar.zst -C /opt/vx-python37-raw; \
+    zstd -dc /tmp/py37.tar.zst | tar -xf - -C /opt/vx-python37-raw; \
     py_bin="$(find /opt/vx-python37-raw -maxdepth 4 -type f -name python3.7 | head -n1)"; \
     test -n "${py_bin}"; \
     py_root="$(dirname "$(dirname "${py_bin}")")"; \
@@ -32,10 +35,10 @@ RUN set -eux; \
     rm -rf /tmp/py37.tar.zst /opt/vx-python37-raw; \
     "${VX_PYTHON37_HOME}/bin/python3.7" --version
 
-# Install minimal stable Rust toolchain.
+# Install pinned Rust toolchain matching dcc-mcp-core's pyo3 0.28 cp37 build contract.
 RUN set -eux; \
     mkdir -p "${RUSTUP_HOME}" "${CARGO_HOME}"; \
-    curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --no-modify-path; \
+    curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "${RUST_VERSION}" --no-modify-path; \
     rustc --version; \
     cargo --version
 
@@ -49,12 +52,12 @@ RUN set -eux; \
       "pyyaml==6.0.1" \
       "typing-extensions==4.7.1"
 
-# Install maturin via the newest bundled manylinux CPython (fast wheel install, no 8m compile).
+# Install pinned maturin via the newest bundled manylinux CPython (fast wheel install).
 RUN set -eux; \
     host_pip="$(ls -1 /opt/python/cp312-cp312/bin/pip /opt/python/cp313-cp313/bin/pip /opt/python/cp311-cp311/bin/pip 2>/dev/null | head -n1)"; \
     test -n "${host_pip}"; \
     host_bin="$(dirname "${host_pip}")"; \
-    "${host_pip}" install --no-cache-dir maturin; \
+    "${host_pip}" install --no-cache-dir "maturin==${MATURIN_VERSION}"; \
     ln -sf "${host_bin}/maturin" /usr/local/bin/maturin; \
     maturin --version
 
