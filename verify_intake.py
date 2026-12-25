@@ -9,6 +9,7 @@ import importlib.util
 import json
 import re
 import stat
+import sys
 import tarfile
 import tempfile
 import urllib.parse
@@ -200,6 +201,8 @@ def shared_validator(tooling: Path):
     if specification is None or specification.loader is None:
         raise IntakeError("shared package tooling cannot be loaded")
     module = importlib.util.module_from_spec(specification)
+    if str(tooling) not in sys.path:
+        sys.path.insert(0, str(tooling))
     specification.loader.exec_module(module)
     return module.validate_definition
 

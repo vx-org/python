@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   native:
-    uses: vx-org/vx-rez-packages/.github/workflows/runtime-release.yml@8ca39f087bee99307e9bd5f2b61b1915791df581
+    uses: vx-org/vx-rez-packages/.github/workflows/runtime-release.yml@d123bc980c8e984cbf0ce852d727329a94a31957
     with:
-      tooling-ref: 8ca39f087bee99307e9bd5f2b61b1915791df581
+      tooling-ref: d123bc980c8e984cbf0ce852d727329a94a31957
       publish: ${{ github.event_name == 'push' }}
