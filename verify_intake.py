@@ -9,6 +9,7 @@ import importlib.util
 import json
 import re
 import stat
+import sys
 import tarfile
 import tempfile
 import urllib.parse
