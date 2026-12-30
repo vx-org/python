@@ -64,6 +64,44 @@ jobs:
       - name: Run smoke verification inside built image
         run: docker run --rm py37-builder:smoke /usr/local/bin/verify-py37-builder.sh
 
+      - name: Collect non-publishing verification evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="evidence"
+          mkdir -p "${out}"
+          {
+            echo "source_repo=${GITHUB_REPOSITORY}"
+            echo "source_sha=${GITHUB_SHA}"
+            echo "image=${REGISTRY}/${IMAGE_NAME}"
+            echo "base_image_digest=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.base.digest"}}' py37-builder:smoke)"
+            echo "image_id=$(docker inspect --format '{{.Id}}' py37-builder:smoke)"
+            echo "cpython_archive=cpython-3.7.9-x86_64-unknown-linux-gnu-pgo-20200823T0036.tar.zst"
+            echo "cpython_sha256=c6d6256d13e929e77e7ee6e53470fe63ad19d173fee6d56bb1b2dbda67081543"
+            echo "source_closure_sha256=$(sha256sum metadata/source-closure.json | awk '{print $1}')"
+          } > "${out}/provenance.txt"
+          docker inspect --format '{{json .Config.Labels}}' py37-builder:smoke > "${out}/labels.json"
+          docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' py37-builder:smoke | cut -d= -f1 | sort > "${out}/env-keys.txt"
+          if grep -Eiq '(token|secret|password|apikey|api_key|private_key)' "${out}/env-keys.txt"; then
+            echo "ERROR: unexpected credential-like environment key found in image" >&2
+            cat "${out}/env-keys.txt" >&2
+            exit 1
+          fi
+          docker history --no-trunc py37-builder:smoke > "${out}/docker-history.txt"
+          if grep -Eiq '(ghp_|github_pat_|BEGIN .*PRIVATE KEY|docker login)' "${out}/docker-history.txt"; then
+            echo "ERROR: unexpected credential pattern found in image history" >&2
+            exit 1
+          fi
+          find metadata/x86_64-unknown-linux-gnu/python/licenses -type f | sort > "${out}/licenses.txt"
+          cat "${out}/provenance.txt"
+
+      - name: Upload non-publishing verification evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: py37-builder-evidence
+          path: evidence/
+          if-no-files-found: error
+
       - name: Log in to GHCR
         if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.push_image)
         uses: docker/login-action@v3
