@@ -64,10 +64,24 @@ RUN set -eux; \
     rustc --version; \
     cargo --version
 
+# Cache pinned MIT-licensed wheel/setuptools wheels for offline reproducible venv smoke builds.
+RUN set -eux; \
+    mkdir -p /opt/vx-python37-wheelhouse; \
+    printf '%s\n' \
+      'setuptools==68.0.0 --hash=sha256:11e52c67415a381d10d6b462ced9cfb97066179f0e871399e006c4ab101fc85f' \
+      'wheel==0.42.0 --hash=sha256:177f9c9b0d45c47873b619f5b650346d632cdc35fb5e4d25058e09c9e581433d' \
+      > /opt/vx-python37-wheelhouse/requirements.txt; \
+    "${VX_PYTHON37_HOME}/bin/python3.7" -m pip download --no-deps --only-binary=:all: --require-hashes \
+      -r /opt/vx-python37-wheelhouse/requirements.txt \
+      -d /opt/vx-python37-wheelhouse; \
+    "${VX_PYTHON37_HOME}/bin/python3.7" -m pip install --no-cache-dir --no-index \
+      --find-links=/opt/vx-python37-wheelhouse --require-hashes \
+      -r /opt/vx-python37-wheelhouse/requirements.txt
+
 # Install pinned Python 3.7 build/test dependencies.
 RUN set -eux; \
     "${VX_PYTHON37_HOME}/bin/python3.7" -m pip install --no-cache-dir \
-      "pip<24.1" wheel build \
+      "pip<24.1" build \
       "jsonschema==4.17.3" \
       "pytest==7.4.4" \
       "pytest-xdist==3.5.0" \

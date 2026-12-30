@@ -31,6 +31,9 @@ echo "=== Verifying clean venv + pip ==="
 rm -rf /tmp/py37-smoke-venv
 python3.7 -m venv /tmp/py37-smoke-venv
 /tmp/py37-smoke-venv/bin/python -m pip --version
+/tmp/py37-smoke-venv/bin/python -m pip install --no-cache-dir --no-index \
+  --find-links=/opt/vx-python37-wheelhouse --require-hashes \
+  -r /opt/vx-python37-wheelhouse/requirements.txt
 
 echo "=== Verifying native cp37 C extension wheel build + install ==="
 ext_dir="$(mktemp -d)"
