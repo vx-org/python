@@ -1,10 +1,16 @@
 name: Build Public Python 3.7 Builder Image (Opt-in)
 
 # Explicit opt-in route for publishing a clean, separate public builder image
-# without modifying the existing private ghcr.io/vx-org/python-3.7-builder
-# package or its trusted main-push workflow.
-# No push runs on pull_request or push to main; immutable tags only (no latest).
+# built directly from official pinned CPython 3.7.9 source (no Berkeley DB,
+# no GPL readline), without modifying the existing private
+# ghcr.io/vx-org/python-3.7-builder package or its trusted main-push workflow.
+# pull_request runs non-publishing proof verification only; immutable tags only.
 on:
+  pull_request:
+    paths:
+      - "docker/Dockerfile.py37-builder-public"
+      - "docker/verify-py37-builder-public.sh"
+      - ".github/workflows/py37-builder-public-image.yml"
   workflow_dispatch:
     inputs:
       publish_public:
@@ -19,7 +25,7 @@ permissions:
 
 concurrency:
   group: py37-builder-public-image-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   REGISTRY: ghcr.io
@@ -48,7 +54,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: docker/Dockerfile.py37-builder
+          file: docker/Dockerfile.py37-builder-public
           load: true
           push: false
           tags: py37-builder-public:smoke
@@ -56,7 +62,11 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Run smoke verification inside built image
-        run: docker run --rm py37-builder-public:smoke /usr/local/bin/verify-py37-builder.sh
+        run: |
+          start_ts="$(date +%s)"
+          docker run --rm py37-builder-public:smoke /usr/local/bin/verify-py37-builder-public.sh
+          end_ts="$(date +%s)"
+          echo "VERIFY_SECONDS=$((end_ts - start_ts))" >> "$GITHUB_ENV"
 
       - name: Collect verification evidence
         shell: bash
@@ -70,10 +80,14 @@ jobs:
             echo "target_image=${REGISTRY}/${IMAGE_NAME}"
             echo "base_image_digest=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.base.digest"}}' py37-builder-public:smoke)"
             echo "image_id=$(docker inspect --format '{{.Id}}' py37-builder-public:smoke)"
-            echo "cpython_archive=cpython-3.7.9-x86_64-unknown-linux-gnu-pgo-20200823T0036.tar.zst"
-            echo "cpython_sha256=c6d6256d13e929e77e7ee6e53470fe63ad19d173fee6d56bb1b2dbda67081543"
-            echo "source_closure_sha256=$(sha256sum metadata/source-closure.json | awk '{print $1}')"
+            echo "cpython_source=https://www.python.org/ftp/python/3.7.9/Python-3.7.9.tar.xz"
+            echo "cpython_sha256=91923007b05005b5f9bd46f3b9172248aea5abc1543e8a636d59e629c3331b01"
           } > "${out}/provenance.txt"
+          {
+            echo "image_bytes=$(docker inspect --format '{{.Size}}' py37-builder-public:smoke)"
+            echo "layer_count=$(docker inspect --format '{{len .RootFS.Layers}}' py37-builder-public:smoke)"
+            echo "verify_seconds=${VERIFY_SECONDS:-unknown}"
+          } > "${out}/resources.txt"
           docker inspect --format '{{json .Config.Labels}}' py37-builder-public:smoke > "${out}/labels.json"
           docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' py37-builder-public:smoke | cut -d= -f1 | sort > "${out}/env-keys.txt"
           if grep -Eiq '(token|secret|password|apikey|api_key|private_key)' "${out}/env-keys.txt"; then
@@ -86,8 +100,18 @@ jobs:
             echo "ERROR: unexpected credential pattern found in image history" >&2
             exit 1
           fi
-          find metadata/x86_64-unknown-linux-gnu/python/licenses -type f | sort > "${out}/licenses.txt"
+          docker run --rm py37-builder-public:smoke bash -lc '
+            set -euo pipefail
+            echo "=== ldd /opt/vx-python37 ==="
+            find /opt/vx-python37/bin/python3.7 /opt/vx-python37/lib -maxdepth 3 \( -name "*.so" -o -name "*.so.*" -o -name "python3.7" \) 2>/dev/null | sort | xargs -r ldd 2>&1 || true
+          ' > "${out}/linked-libs.txt"
+          docker run --rm py37-builder-public:smoke bash -lc '
+            rpm -qa --qf "%{NAME}-%{VERSION}-%{RELEASE}\t%{LICENSE}\n" | sort
+          ' > "${out}/rpm-packages.txt"
+          docker run --rm py37-builder-public:smoke python3.7 -c 'import importlib.util; [print(m, importlib.util.find_spec(m)) for m in ("_dbm", "_gdbm", "_bsddb", "readline")]' > "${out}/disputed-modules-check.txt"
           cat "${out}/provenance.txt"
+          cat "${out}/resources.txt"
+          cat "${out}/disputed-modules-check.txt"
 
       - name: Upload verification evidence
         uses: actions/upload-artifact@v4
@@ -109,7 +133,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: docker/Dockerfile.py37-builder
+          file: docker/Dockerfile.py37-builder-public
           push: true
           tags: |
             ${{ steps.meta.outputs.tag_ver }}
