@@ -1,9 +1,11 @@
 # syntax=docker/dockerfile:1
-FROM quay.io/pypa/manylinux_2_28_x86_64
+FROM quay.io/pypa/manylinux_2_28_x86_64@sha256:277f0f39fe27975b3e40beaab66f459089f574bd0429b84baa319052a9fada8a
 
 LABEL org.opencontainers.image.source="https://github.com/vx-org/python"
 LABEL org.opencontainers.image.description="Self-maintained manylinux_2_28 + CPython 3.7.9 + Rust 1.95.0 / maturin 1.15 (pyo3 0.28 cp37) builder image"
 LABEL org.opencontainers.image.licenses="MIT"
+LABEL org.opencontainers.image.base.name="quay.io/pypa/manylinux_2_28_x86_64"
+LABEL org.opencontainers.image.base.digest="sha256:277f0f39fe27975b3e40beaab66f459089f574bd0429b84baa319052a9fada8a"
 
 ARG VX_PYTHON_RELEASE="python-3.7.9"
 ARG VX_PYTHON_ARCHIVE="cpython-3.7.9-x86_64-unknown-linux-gnu-pgo-20200823T0036.tar.zst"
