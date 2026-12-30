@@ -108,11 +108,7 @@ jobs:
           docker run --rm py37-builder-public:smoke bash -lc '
             rpm -qa --qf "%{NAME}-%{VERSION}-%{RELEASE}\t%{LICENSE}\n" | sort
           ' > "${out}/rpm-packages.txt"
-          docker run --rm py37-builder-public:smoke python3.7 -c '
-            import importlib.util
-            for m in ("_dbm", "_gdbm", "_bsddb", "readline"):
-                print(m, importlib.util.find_spec(m))
-          ' > "${out}/disputed-modules-check.txt"
+          docker run --rm py37-builder-public:smoke python3.7 -c 'import importlib.util; [print(m, importlib.util.find_spec(m)) for m in ("_dbm", "_gdbm", "_bsddb", "readline")]' > "${out}/disputed-modules-check.txt"
           cat "${out}/provenance.txt"
           cat "${out}/resources.txt"
           cat "${out}/disputed-modules-check.txt"
