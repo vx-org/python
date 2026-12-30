@@ -1,0 +1,89 @@
+# syntax=docker/dockerfile:1
+FROM quay.io/pypa/manylinux_2_28_x86_64@sha256:277f0f39fe27975b3e40beaab66f459089f574bd0429b84baa319052a9fada8a
+
+LABEL org.opencontainers.image.source="https://github.com/vx-org/python"
+LABEL org.opencontainers.image.description="Clean public manylinux_2_28 + source-built CPython 3.7.9 (no Berkeley DB, no GPL readline) + Rust 1.95.0 / maturin 1.15 builder image"
+LABEL org.opencontainers.image.licenses="Python-2.0 AND MIT"
+LABEL org.opencontainers.image.base.name="quay.io/pypa/manylinux_2_28_x86_64"
+LABEL org.opencontainers.image.base.digest="sha256:277f0f39fe27975b3e40beaab66f459089f574bd0429b84baa319052a9fada8a"
+LABEL org.opencontainers.image.cpython.source="https://www.python.org/ftp/python/3.7.9/Python-3.7.9.tar.xz"
+LABEL org.opencontainers.image.cpython.sha256="91923007b05005b5f9bd46f3b9172248aea5abc1543e8a636d59e629c3331b01"
+
+ARG CPYTHON_VERSION="3.7.9"
+ARG CPYTHON_URL="https://www.python.org/ftp/python/3.7.9/Python-3.7.9.tar.xz"
+ARG CPYTHON_SHA256="91923007b05005b5f9bd46f3b9172248aea5abc1543e8a636d59e629c3331b01"
+ARG RUST_VERSION="1.95.0"
+ARG MATURIN_VERSION="1.15.0"
+
+ENV RUSTUP_HOME=/opt/rust/rustup \
+    CARGO_HOME=/opt/rust/cargo \
+    VX_PYTHON37_HOME=/opt/vx-python37 \
+    PATH="/opt/vx-python37/bin:/opt/rust/cargo/bin:${PATH}"
+
+# Install only the build dependencies required for CPython 3.7.9 stdlib/TLS.
+# Deliberately omit Berkeley DB (libdb-devel), GDBM (gdbm-devel), and GPL readline (readline-devel).
+RUN set -eux; \
+    dnf install -y \
+      bzip2-devel \
+      libffi-devel \
+      openssl-devel \
+      sqlite-devel \
+      xz \
+      xz-devel \
+      zlib-devel; \
+    dnf clean all
+
+# Build CPython 3.7.9 directly from the verified official python.org source tarball.
+# Explicitly disable _dbm, _gdbm, and readline in Modules/Setup.local so disputed
+# libraries cannot be compiled or linked even if headers exist in the base image.
+RUN set -eux; \
+    curl -fsSL "${CPYTHON_URL}" -o /tmp/Python-3.7.9.tar.xz; \
+    echo "${CPYTHON_SHA256}  /tmp/Python-3.7.9.tar.xz" | sha256sum -c -; \
+    mkdir -p /tmp/cpython-src; \
+    tar -xJf /tmp/Python-3.7.9.tar.xz -C /tmp/cpython-src --strip-components=1; \
+    cd /tmp/cpython-src; \
+    printf '*disabled*\n_dbm\n_gdbm\nreadline\n' > Modules/Setup.local; \
+    ./configure \
+      --prefix="${VX_PYTHON37_HOME}" \
+      --enable-shared \
+      --with-ensurepip=install \
+      LDFLAGS="-Wl,-rpath,${VX_PYTHON37_HOME}/lib"; \
+    make -j"$(nproc)"; \
+    make install; \
+    cp LICENSE "${VX_PYTHON37_HOME}/LICENSE.txt"; \
+    ln -sf "${VX_PYTHON37_HOME}/bin/python3.7" "${VX_PYTHON37_HOME}/bin/python3"; \
+    ln -sf "${VX_PYTHON37_HOME}/bin/python3.7" "${VX_PYTHON37_HOME}/bin/python"; \
+    cd /; \
+    rm -rf /tmp/cpython-src /tmp/Python-3.7.9.tar.xz; \
+    "${VX_PYTHON37_HOME}/bin/python3.7" --version
+
+# Install pinned Rust toolchain matching dcc-mcp-core's pyo3 0.28 cp37 build contract.
+RUN set -eux; \
+    mkdir -p "${RUSTUP_HOME}" "${CARGO_HOME}"; \
+    curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain "${RUST_VERSION}" --no-modify-path; \
+    rustc --version; \
+    cargo --version
+
+# Install pinned Python 3.7 build/test dependencies.
+RUN set -eux; \
+    "${VX_PYTHON37_HOME}/bin/python3.7" -m pip install --no-cache-dir \
+      "pip<24.1" wheel build \
+      "jsonschema==4.17.3" \
+      "pytest==7.4.4" \
+      "pytest-xdist==3.5.0" \
+      "pyyaml==6.0.1" \
+      "typing-extensions==4.7.1"
+
+# Install pinned maturin via the newest bundled manylinux CPython (fast wheel install).
+RUN set -eux; \
+    host_pip="$(ls -1 /opt/python/cp312-cp312/bin/pip /opt/python/cp313-cp313/bin/pip /opt/python/cp311-cp311/bin/pip 2>/dev/null | head -n1)"; \
+    test -n "${host_pip}"; \
+    host_bin="$(dirname "${host_pip}")"; \
+    "${host_pip}" install --no-cache-dir "maturin==${MATURIN_VERSION}"; \
+    ln -sf "${host_bin}/maturin" /usr/local/bin/maturin; \
+    maturin --version
+
+COPY docker/verify-py37-builder-public.sh /usr/local/bin/verify-py37-builder-public.sh
+RUN chmod +x /usr/local/bin/verify-py37-builder-public.sh && /usr/local/bin/verify-py37-builder-public.sh
+
+CMD ["/usr/local/bin/verify-py37-builder-public.sh"]
