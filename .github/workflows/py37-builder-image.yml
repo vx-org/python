@@ -13,10 +13,10 @@ on:
   workflow_dispatch:
     inputs:
       push_image:
-        description: "Push built image tags to ghcr.io/vx-org/python-3.7-builder-public (explicit approval required)"
+        description: "Push built image tags to ghcr.io/vx-org/python-3.7-builder"
         required: false
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -28,7 +28,7 @@ concurrency:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: vx-org/python-3.7-builder-public
+  IMAGE_NAME: vx-org/python-3.7-builder
 
 jobs:
   build-and-verify:
@@ -73,7 +73,7 @@ jobs:
           {
             echo "source_repo=${GITHUB_REPOSITORY}"
             echo "source_sha=${GITHUB_SHA}"
-            echo "target_image_placeholder=${REGISTRY}/${IMAGE_NAME}"
+            echo "image=${REGISTRY}/${IMAGE_NAME}"
             echo "base_image_digest=$(docker inspect --format '{{index .Config.Labels "org.opencontainers.image.base.digest"}}' py37-builder:smoke)"
             echo "image_id=$(docker inspect --format '{{.Id}}' py37-builder:smoke)"
             echo "cpython_archive=cpython-3.7.9-x86_64-unknown-linux-gnu-pgo-20200823T0036.tar.zst"
@@ -98,20 +98,20 @@ jobs:
       - name: Upload non-publishing verification evidence
         uses: actions/upload-artifact@v4
         with:
-          name: py37-builder-public-evidence
+          name: py37-builder-evidence
           path: evidence/
           if-no-files-found: error
 
       - name: Log in to GHCR
-        if: github.event_name == 'workflow_dispatch' && inputs.push_image == true
+        if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.push_image)
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push versioned tags to GHCR
-        if: github.event_name == 'workflow_dispatch' && inputs.push_image == true
+      - name: Push versioned and latest tags to GHCR
+        if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.push_image)
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -120,5 +120,6 @@ jobs:
           tags: |
             ${{ steps.meta.outputs.tag_ver }}
             ${{ steps.meta.outputs.tag_sha }}
+            ${{ steps.meta.outputs.tag_latest }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
